@@ -60,40 +60,19 @@ function toSessionLike(session: Plugin.Context["session"]): SessionLike {
 }
 
 /**
- * The lone-session briefing. Every session has to learn that the channel
- * exists: a session that never declares a name or role is not addressable when
- * a peer appears later, and the first session in a project always starts alone.
- * Short on purpose — it is repeated until a peer or a lease shows up.
+ * Static on purpose: the system prompt is the provider's prefix cache, so a
+ * byte-identical briefing keeps it warm. Live peer/lease counts belong in the
+ * tools (`crosstalk_peers`, `crosstalk_claim`), never here.
  */
-function soloBriefing(): string {
-  return [
-    "Crosstalk is installed in this workspace, so other OpenCode sessions here can coordinate with you.",
-    "Declare once — briefly — with `crosstalk_status`: a unique human name (so peers can address you), your role,",
-    "a goal of a few words, and a one-line `summary` of what you are doing now.",
-    "`crosstalk_peers` shows who else is here; work that does not overlap theirs needs no coordination.",
-    "No other session is on this channel right now.",
-  ].join(" ")
-}
-
-function briefing(peers: number, claims: number): string {
-  if (peers === 0 && claims === 0) return soloBriefing()
-  return [
-    "Other OpenCode sessions can be working in this repository with you.",
-    "Coordinate in English only and keep it token-tight: one short sentence per status, message, or claim.",
-    "Declare once — briefly — then keep moving: `crosstalk_status` sets a unique human name (so the user can say",
-    '"tell George…" and peers can address you) plus your role and a goal of a few words; `crosstalk_peers` shows',
-    "active sessions and their leases, and work that does not overlap theirs needs no coordination.",
-    "Write `summary` — one or two short sentences on what you are doing right now — and refresh it when your",
-    "task changes: it shows under your avatar in the sidebar and peers read it.",
-    "Talk before you collide — as a notice, not an essay: `crosstalk_send` one short precise sentence addressed by",
-    "session id or name and continue elsewhere; replies are injected into live turns (`crosstalk_inbox` to catch up).",
-    "Never force a claim. Lease what you are editing now with `crosstalk_claim` (it refuses if another session already",
-    "holds it), renew if the work runs long, release when done. Only sessions in this project are reachable — peers",
-    "marked not addressable cannot receive mail.",
-    `Right now ${peers} other session${peers === 1 ? " is" : "s are"} on this channel` +
-      (claims > 0 ? ` and ${claims} file${claims === 1 ? " is" : "s are"} already leased.` : "."),
-  ].join(" ")
-}
+const BRIEFING = [
+  "Crosstalk is installed in this workspace, so other OpenCode sessions in this project can coordinate with you.",
+  "Declare once — briefly — with `crosstalk_status`: a unique human name (so peers can address you), your role,",
+  "a goal of a few words, and a one-line `summary` of what you are doing now.",
+  "`crosstalk_peers` shows who else is here and their leases; work that does not overlap theirs needs no coordination.",
+  "Talk before you collide: `crosstalk_send` one short sentence, `crosstalk_reply` a specific message, and",
+  "`crosstalk_continue` reuses a session. Never force a claim: lease what you are editing with `crosstalk_claim`,",
+  "renew if the work runs long, release when done. Only sessions in this project are reachable.",
+].join(" ")
 
 /** The session id an event is about, when it carries one. */
 function eventSessionID(event: { data?: Readonly<Record<string, unknown>> }): string | undefined {
@@ -294,9 +273,7 @@ export default Plugin.define({
 
     const briefingRegistration = options.announce
       ? await ctx.session.hook("context", (event) => {
-          const peers = mesh.peers(event.sessionID).length
-          const claims = mesh.claims.list({ includeExpired: false }).length
-          event.system.push({ type: "text", text: briefing(peers, claims) })
+          event.system.push({ type: "text", text: BRIEFING })
         })
       : undefined
 

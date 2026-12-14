@@ -19,8 +19,11 @@ import { emoticonFor, entryForPortrait, isSummaryStale, summaryText, titleWithEm
 
 const manifestUrl = new URL("../../assets/avatars/manifest.json", import.meta.url)
 
-/** Width of the avatar art, and so of the column the summary wraps inside. */
-const AVATAR_WIDTH = 29
+/** Width of the avatar art. Kept smaller than the summary column so the card stays compact. */
+const AVATAR_WIDTH = 22
+const AVATAR_HEIGHT = 11
+/** Width of the column the summary wraps inside. */
+const SUMMARY_WIDTH = 29
 
 /**
  * How often the sidebar re-checks whether a summary went stale - and refetches
@@ -111,7 +114,7 @@ function AvatarLine(props: {
           <image
             source={source()}
             width={AVATAR_WIDTH}
-            height={15}
+            height={AVATAR_HEIGHT}
             fit="cover"
             protocol="blocks"
             onError={() => setFailed(true)}
@@ -122,7 +125,7 @@ function AvatarLine(props: {
             {() => (
               <text
                 fg={context.theme.text.muted}
-                width={AVATAR_WIDTH}
+                width={SUMMARY_WIDTH}
                 wrapMode="word"
                 attributes={stale() ? TextAttributes.DIM : TextAttributes.NONE}
               >

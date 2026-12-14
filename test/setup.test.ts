@@ -274,46 +274,48 @@ test("a claim from one session blocks the other through the tool surface", async
   await fake.cleanup()
 })
 
-test("every session is briefed, compact while it is alone", async () => {
-  const fake = await setup()
-  const handler = fake.hooks[0]?.handler
-  assert.ok(handler)
+test("the briefing text is byte-identical across four mesh states", async () => {
+  const states: string[] = []
 
-  const push = (sessionID: string) => {
+  const push = (fake: FakeContext, sessionID: string) => {
+    const handler = fake.hooks[0]?.handler
+    assert.ok(handler)
     const pushed: Array<{ type: string; text: string }> = []
     handler({ sessionID, system: pushed })
-    return pushed
+    assert.equal(pushed.length, 1, "exactly one part is pushed")
+    assert.equal(pushed[0]?.type, "text")
+    return pushed[0]?.text ?? ""
   }
 
-  const alone = push("ses_a")
-  assert.equal(alone.length, 1, "a lone session still learns the channel exists")
-  assert.equal(alone[0]?.type, "text")
-  assert.match(alone[0]?.text ?? "", /crosstalk_status/)
-  assert.match(alone[0]?.text ?? "", /No other session is on this channel right now/)
-
+  // 1. alone, then 2. after a peer appears.
+  const fake = await setup()
+  const alone = push(fake, "ses_a")
   await emit(fake, {
     type: "session.created",
     data: { sessionID: "ses_b", projectID: "proj-1", location: { directory: "/repo" } },
   })
-  const announced = push("ses_a")
-  assert.equal(announced.length, 1)
-  assert.equal(announced[0]?.type, "text")
-  assert.match(announced[0]?.text ?? "", /crosstalk_claim/)
-  assert.match(announced[0]?.text ?? "", /1 other session is on this channel/)
+  states.push(alone, push(fake, "ses_a"))
   await fake.cleanup()
-})
 
-test("a lease without a peer still gets the full briefing", async () => {
-  const fake = await setup()
+  // 3. after a lease is claimed while still alone, then 4. after both.
+  const leased = await setup()
   const context = { sessionID: "ses_a" as never, signal: new AbortController().signal, progress: async () => {} }
-  await fake.editor.byName("claim").execute({ action: "claim", resources: ["src/a.ts"] }, context as never)
+  await leased.editor.byName("claim").execute({ action: "claim", resources: ["src/a.ts"] }, context as never)
+  states.push(push(leased, "ses_a"))
+  await emit(leased, {
+    type: "session.created",
+    data: { sessionID: "ses_b", projectID: "proj-1", location: { directory: "/repo" } },
+  })
+  states.push(push(leased, "ses_a"))
+  await leased.cleanup()
 
-  const pushed: Array<{ type: string; text: string }> = []
-  fake.hooks[0]?.handler({ sessionID: "ses_a", system: pushed })
-  assert.equal(pushed.length, 1)
-  assert.match(pushed[0]?.text ?? "", /crosstalk_claim/)
-  assert.match(pushed[0]?.text ?? "", /1 file is already leased/)
-  await fake.cleanup()
+  const [first, ...rest] = states
+  for (const text of rest) {
+    assert.equal(text, first, "the cached prefix never changes between states")
+  }
+  assert.match(first ?? "", /crosstalk_status/)
+  assert.match(first ?? "", /crosstalk_claim/)
+  assert.doesNotMatch(first ?? "", /other session|already leased/i, "no live count lives in the cached prefix")
 })
 
 test("a snapshot on disk is restored into a fresh mesh", async () => {
